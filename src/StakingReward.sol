@@ -126,7 +126,12 @@ contract StakingReward is ReentrancyGuard, Ownable {
         if (rewardRate == 0) {
             revert StakingReward__ProvidedRewardTooHigh();
         }
-        if (rewardRate * duration > i_rewardsToken.balanceOf(address(this))) {
+        uint256 available = i_rewardsToken.balanceOf(address(this));
+        if (address(i_stakingToken) == address(i_rewardsToken)) {
+            // staked tokens belong to stakers, not to the reward pool
+            available = available > totalsupply ? available - totalsupply : 0;
+        }
+        if (rewardRate * duration > available) {
             revert StakingReward__ProvidedRewardTooHigh();
         }
         finishAt = block.timestamp + duration;

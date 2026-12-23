@@ -144,4 +144,53 @@ contract StakingRewardTest is Test {
         _fundReward(REWARD_AMOUNT); 
         
         }
+
+    // ---------- same token for staking and rewards ----------
+
+    function testSameTokenRewardsCannotBePaidFromStakedPrincipal() public {
+        ERC20Mock token = new ERC20Mock();
+        vm.prank(Owner);
+        StakingReward sameTokenPool = new StakingReward(address(token), address(token));
+
+        token.mint(User1, STAKING_AMOUNT);
+        vm.startPrank(User1);
+        token.approve(address(sameTokenPool), STAKING_AMOUNT);
+        sameTokenPool.stake(STAKING_AMOUNT);
+        vm.stopPrank();
+
+        // owner promises rewards without sending any: the only tokens in the
+        // pool are the staker's deposit, so this must revert
+        vm.startPrank(Owner);
+        sameTokenPool.setRewardsDuration(REWARD_DURATION);
+        vm.expectRevert(StakingReward.StakingReward__ProvidedRewardTooHigh.selector);
+        sameTokenPool.notifyRewardAmount(REWARD_AMOUNT);
+        vm.stopPrank();
     }
+
+    function testSameTokenRewardsWorkWhenActuallyFunded() public {
+        ERC20Mock token = new ERC20Mock();
+        vm.prank(Owner);
+        StakingReward sameTokenPool = new StakingReward(address(token), address(token));
+
+        token.mint(User1, STAKING_AMOUNT);
+        vm.startPrank(User1);
+        token.approve(address(sameTokenPool), STAKING_AMOUNT);
+        sameTokenPool.stake(STAKING_AMOUNT);
+        vm.stopPrank();
+
+        token.mint(Owner, REWARD_AMOUNT);
+        vm.startPrank(Owner);
+        sameTokenPool.setRewardsDuration(REWARD_DURATION);
+        token.transfer(address(sameTokenPool), REWARD_AMOUNT);
+        sameTokenPool.notifyRewardAmount(REWARD_AMOUNT); // must not revert
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + REWARD_DURATION);
+
+        vm.prank(User1);
+        sameTokenPool.exit();
+
+        // staker gets their principal back plus (almost) all of the reward
+        assertApproxEqAbs(token.balanceOf(User1), STAKING_AMOUNT + REWARD_AMOUNT, 1e6);
+    }
+}
